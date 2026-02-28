@@ -1,0 +1,824 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>一万円キャッチ！</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Noto+Serif+JP:wght@400;700;900&family=M+PLUS+Rounded+1c:wght@800&display=swap');
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { background: #0a0a0a; overflow: hidden; font-family: 'M PLUS Rounded 1c', sans-serif; cursor: default; user-select: none; }
+  #bg { position: fixed; inset: 0; background: radial-gradient(ellipse at 50% 0%, #1a2a00 0%, #0a0a0a 70%); }
+  #gameCanvas { position: fixed; inset: 0; width: 100%; height: 100%; }
+  #hud { position: fixed; top: 0; left: 0; right: 0; padding: 16px 24px; display: flex; align-items: center; justify-content: space-between; z-index: 10; pointer-events: none; }
+  .hud-box { background: rgba(0,0,0,0.6); border: 1px solid rgba(180,150,60,0.4); border-radius: 8px; padding: 8px 20px; backdrop-filter: blur(6px); }
+  .hud-label { font-size: 11px; color: rgba(180,150,60,0.7); letter-spacing: 3px; font-family: 'Noto Serif JP', serif; }
+  #score { font-size: 36px; color: #e8c84a; font-family: 'Noto Serif JP', serif; font-weight: 900; text-shadow: 0 0 20px rgba(232,200,74,0.5); line-height: 1; }
+  #score::after { content: '円'; font-size: 18px; margin-left: 4px; color: rgba(232,200,74,0.8); }
+  #timer-box { text-align: center; }
+  #timer { font-size: 42px; color: #fff; font-family: 'Noto Serif JP', serif; font-weight: 900; line-height: 1; }
+  #timer.urgent { color: #ff4444; text-shadow: 0 0 20px rgba(255,68,68,0.7); animation: pulse 0.5s ease-in-out infinite alternate; }
+  @keyframes pulse { from { transform: scale(1); } to { transform: scale(1.05); } }
+  #level-disp { font-size: 36px; color: #e8c84a; font-family: 'Noto Serif JP', serif; font-weight: 900; text-shadow: 0 0 20px rgba(232,200,74,0.5); line-height: 1; }
+  #combo-display { position: fixed; top: 120px; left: 50%; transform: translateX(-50%); font-size: 24px; color: #ff9900; font-family: 'Noto Serif JP', serif; font-weight: 900; text-shadow: 0 0 15px rgba(255,153,0,0.8); z-index: 10; pointer-events: none; opacity: 0; transition: opacity 0.3s; letter-spacing: 2px; }
+  #cursor { display: none; }
+  .screen { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; z-index: 50; background: rgba(0,0,0,0.88); backdrop-filter: blur(10px); }
+  .screen h1 { font-family: 'Noto Serif JP', serif; font-size: 64px; font-weight: 900; color: #e8c84a; text-shadow: 0 0 40px rgba(232,200,74,0.5); margin-bottom: 8px; letter-spacing: 4px; }
+  .sub { font-size: 18px; color: rgba(255,255,255,0.6); margin-bottom: 48px; letter-spacing: 3px; }
+  .btn { background: linear-gradient(135deg, #c8a832, #e8c84a, #c8a832); color: #0a0a0a; border: none; padding: 16px 56px; font-size: 22px; font-family: 'Noto Serif JP', serif; font-weight: 900; border-radius: 4px; cursor: pointer; letter-spacing: 4px; box-shadow: 0 4px 30px rgba(200,168,50,0.4); transition: all 0.2s; }
+  .btn:hover { transform: translateY(-2px); box-shadow: 0 8px 40px rgba(200,168,50,0.6); }
+  .btn:active { transform: translateY(0); }
+  #final-score { font-family: 'Noto Serif JP', serif; font-size: 72px; font-weight: 900; color: #e8c84a; text-shadow: 0 0 40px rgba(232,200,74,0.6); margin: 24px 0 8px; }
+  #final-score::after { content: '円'; font-size: 36px; color: rgba(232,200,74,0.8); }
+  .rank { font-size: 28px; color: #fff; margin-bottom: 48px; letter-spacing: 3px; }
+  .instructions { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); color: rgba(255,255,255,0.35); font-size: 12px; letter-spacing: 2px; z-index: 10; pointer-events: none; text-align: center; }
+  #floatText-container { position: fixed; inset: 0; pointer-events: none; z-index: 20; overflow: hidden; }
+  .float-text { position: absolute; font-family: 'Noto Serif JP', serif; font-weight: 900; pointer-events: none; animation: floatUp 1.1s ease-out forwards; }
+  @keyframes floatUp { 0% { transform: translateY(0) scale(1); opacity: 1; } 100% { transform: translateY(-90px) scale(1.3); opacity: 0; } }
+  #level-up { position: fixed; top: 50%; left: 50%; transform: translate(-50%,-50%); font-family: 'Noto Serif JP', serif; font-weight: 900; font-size: 56px; color: #ff9900; text-shadow: 0 0 40px rgba(255,153,0,0.8); z-index: 30; pointer-events: none; opacity: 0; letter-spacing: 6px; }
+  @keyframes levelUpAnim { 0%{opacity:0;transform:translate(-50%,-50%) scale(0.5)} 30%{opacity:1;transform:translate(-50%,-50%) scale(1.1)} 70%{opacity:1;transform:translate(-50%,-50%) scale(1)} 100%{opacity:0;transform:translate(-50%,-50%) scale(0.8)} }
+  #audio-btn { position:fixed; bottom:20px; right:20px; z-index:200; background:rgba(0,0,0,0.6); border:1px solid rgba(180,150,60,0.5); border-radius:50%; width:44px; height:44px; font-size:20px; cursor:pointer; display:flex; align-items:center; justify-content:center; backdrop-filter:blur(6px); transition:all 0.2s; pointer-events:all; }
+  #audio-btn:hover { background:rgba(232,200,74,0.2); transform:scale(1.1); }
+</style>
+</head>
+<body>
+<div id="bg"></div>
+<canvas id="gameCanvas"></canvas>
+
+<div id="hud" style="display:none">
+  <div class="hud-box"><div class="hud-label">獲得金額</div><div id="score">0</div></div>
+  <div class="hud-box" id="timer-box"><div class="hud-label" style="text-align:center">残り時間</div><div id="timer">60</div></div>
+  <div class="hud-box"><div class="hud-label">レベル</div><div id="level-disp">1</div></div>
+</div>
+<div id="combo-display"></div>
+<div id="floatText-container"></div>
+<div id="level-up">LEVEL UP!</div>
+
+<div id="cursor"></div>
+
+<div class="screen" id="startScreen">
+  <h1>一万円</h1>
+  <div class="sub">キャッチゲーム</div>
+  <p style="color:rgba(255,255,255,0.5);font-size:14px;letter-spacing:2px;margin-bottom:40px;text-align:center;line-height:2.2">
+    舞い降りる紙幣をカゴでキャッチしよう！<br>
+    60秒間でいくら集められるか挑戦！<br>
+    <span style="color:rgba(232,200,74,0.8)">一万円・五千円・千円・超レア五万円</span>が登場！
+  </p>
+  <button class="btn" onclick="startGame()">ゲームスタート</button>
+</div>
+
+<div class="screen" id="endScreen" style="display:none">
+  <div style="font-size:18px;color:rgba(255,255,255,0.5);letter-spacing:3px">獲得金額</div>
+  <div id="final-score">0</div>
+  <div class="rank" id="rank-text"></div>
+  <button class="btn" onclick="startGame()">もう一度！</button>
+</div>
+
+<div class="instructions" id="instructions">マウスを動かしてカゴを操作</div>
+<button id="audio-btn" title="音のON/OFF">🔊</button>
+
+<script>
+// ========== Audio Engine ==========
+let audioCtx = null;
+let bgmNodes = {};
+let audioEnabled = true;
+let bgmRunning = false;
+
+function getAudioCtx(){
+  if(!audioCtx) audioCtx = new (window.AudioContext||window.webkitAudioContext)();
+  return audioCtx;
+}
+
+// マスターボリューム
+function makeMaster(ac, vol=0.6){
+  const g=ac.createGain(); g.gain.value=vol; g.connect(ac.destination); return g;
+}
+
+// --- 効果音 ---
+function playCatch(value){
+  if(!audioEnabled) return;
+  const ac=getAudioCtx(), master=makeMaster(ac,0.5);
+  // 金属コイン系の音 + 音程は額面で変化
+  const baseFreq = value===50000?1200: value===10000?900: value===5000?700: 500;
+  [0, 0.06, 0.12].forEach((delay, i)=>{
+    const osc=ac.createOscillator(), g=ac.createGain();
+    osc.type='sine';
+    osc.frequency.setValueAtTime(baseFreq*(1+i*0.5), ac.currentTime+delay);
+    osc.frequency.exponentialRampToValueAtTime(baseFreq*(1+i*0.5)*1.5, ac.currentTime+delay+0.05);
+    osc.frequency.exponentialRampToValueAtTime(baseFreq*(0.5+i*0.3), ac.currentTime+delay+0.25);
+    g.gain.setValueAtTime(0.5, ac.currentTime+delay);
+    g.gain.exponentialRampToValueAtTime(0.001, ac.currentTime+delay+0.3);
+    osc.connect(g); g.connect(master);
+    osc.start(ac.currentTime+delay); osc.stop(ac.currentTime+delay+0.35);
+  });
+}
+
+function playSpecial(){
+  if(!audioEnabled) return;
+  const ac=getAudioCtx(), master=makeMaster(ac,0.55);
+  // キラキラ上昇音
+  const freqs=[523,659,784,1047,1319];
+  freqs.forEach((f,i)=>{
+    const osc=ac.createOscillator(), g=ac.createGain();
+    osc.type='sine'; osc.frequency.value=f;
+    g.gain.setValueAtTime(0, ac.currentTime+i*0.07);
+    g.gain.linearRampToValueAtTime(0.45, ac.currentTime+i*0.07+0.04);
+    g.gain.exponentialRampToValueAtTime(0.001, ac.currentTime+i*0.07+0.3);
+    osc.connect(g); g.connect(master);
+    osc.start(ac.currentTime+i*0.07); osc.stop(ac.currentTime+i*0.07+0.35);
+  });
+}
+
+function playMiss(){
+  if(!audioEnabled) return;
+  const ac=getAudioCtx();
+  const now=ac.currentTime;
+
+  // ① ドスン！重低音インパクト
+  const kick=ac.createOscillator(), kg=ac.createGain();
+  kick.type='sine';
+  kick.frequency.setValueAtTime(180, now);
+  kick.frequency.exponentialRampToValueAtTime(30, now+0.25);
+  kg.gain.setValueAtTime(1.0, now);
+  kg.gain.exponentialRampToValueAtTime(0.001, now+0.3);
+  kick.connect(kg); kg.connect(ac.destination);
+  kick.start(now); kick.stop(now+0.32);
+
+  // ② ガーン！不協和音
+  [[220,0.04],[277,0.06],[185,0.08]].forEach(([freq,delay])=>{
+    const osc=ac.createOscillator(), g=ac.createGain();
+    osc.type='sawtooth';
+    osc.frequency.setValueAtTime(freq, now+delay);
+    osc.frequency.exponentialRampToValueAtTime(freq*0.35, now+delay+0.45);
+    g.gain.setValueAtTime(0.5, now+delay);
+    g.gain.exponentialRampToValueAtTime(0.001, now+delay+0.5);
+    osc.connect(g); g.connect(ac.destination);
+    osc.start(now+delay); osc.stop(now+delay+0.55);
+  });
+
+  // ③ ノイズ「バシッ」衝撃感
+  const bufSize=Math.floor(ac.sampleRate*0.15);
+  const buf=ac.createBuffer(1,bufSize,ac.sampleRate);
+  const data=buf.getChannelData(0);
+  for(let i=0;i<bufSize;i++) data[i]=(Math.random()*2-1)*Math.pow(1-i/bufSize,2);
+  const noise=ac.createBufferSource(), ng=ac.createGain();
+  noise.buffer=buf;
+  ng.gain.setValueAtTime(0.75, now);
+  ng.gain.exponentialRampToValueAtTime(0.001, now+0.18);
+  noise.connect(ng); ng.connect(ac.destination);
+  noise.start(now);
+
+  // ④ ブーン下降余韻
+  const buzz=ac.createOscillator(), bzg=ac.createGain();
+  buzz.type='triangle';
+  buzz.frequency.setValueAtTime(320, now+0.08);
+  buzz.frequency.exponentialRampToValueAtTime(55, now+0.65);
+  bzg.gain.setValueAtTime(0.38, now+0.08);
+  bzg.gain.exponentialRampToValueAtTime(0.001, now+0.7);
+  buzz.connect(bzg); bzg.connect(ac.destination);
+  buzz.start(now+0.08); buzz.stop(now+0.72);
+}
+
+function playCombo(c){
+  if(!audioEnabled) return;
+  const ac=getAudioCtx(), master=makeMaster(ac,0.4);
+  const notes=[523,659,784,1047,1319,1568,2093][Math.min(c-3,6)];
+  const osc=ac.createOscillator(), g=ac.createGain();
+  osc.type='triangle'; osc.frequency.value=notes;
+  g.gain.setValueAtTime(0.5, ac.currentTime);
+  g.gain.exponentialRampToValueAtTime(0.001, ac.currentTime+0.4);
+  osc.connect(g); g.connect(master);
+  osc.start(); osc.stop(ac.currentTime+0.42);
+}
+
+function playLevelUp(){
+  if(!audioEnabled) return;
+  const ac=getAudioCtx(), master=makeMaster(ac,0.5);
+  // ファンファーレ
+  const seq=[[523,0],[659,0.1],[784,0.2],[1047,0.3],[1047,0.45],[1319,0.55]];
+  seq.forEach(([f,t])=>{
+    const osc=ac.createOscillator(), g=ac.createGain();
+    osc.type='square'; osc.frequency.value=f;
+    g.gain.setValueAtTime(0, ac.currentTime+t);
+    g.gain.linearRampToValueAtTime(0.35, ac.currentTime+t+0.03);
+    g.gain.exponentialRampToValueAtTime(0.001, ac.currentTime+t+0.18);
+    osc.connect(g); g.connect(master);
+    osc.start(ac.currentTime+t); osc.stop(ac.currentTime+t+0.22);
+  });
+}
+
+function playGameOver(){
+  if(!audioEnabled) return;
+  const ac=getAudioCtx(), master=makeMaster(ac,0.5);
+  // ゲームオーバー下降音
+  const seq=[[523,0],[415,0.18],[330,0.36],[262,0.54],[196,0.72]];
+  seq.forEach(([f,t])=>{
+    const osc=ac.createOscillator(), g=ac.createGain();
+    osc.type='triangle'; osc.frequency.value=f;
+    g.gain.setValueAtTime(0.4, ac.currentTime+t);
+    g.gain.exponentialRampToValueAtTime(0.001, ac.currentTime+t+0.25);
+    osc.connect(g); g.connect(master);
+    osc.start(ac.currentTime+t); osc.stop(ac.currentTime+t+0.28);
+  });
+}
+
+function playGameStart(){
+  if(!audioEnabled) return;
+  const ac=getAudioCtx(), master=makeMaster(ac,0.5);
+  const seq=[[392,0],[523,0.12],[659,0.24],[784,0.36]];
+  seq.forEach(([f,t])=>{
+    const osc=ac.createOscillator(), g=ac.createGain();
+    osc.type='square'; osc.frequency.value=f;
+    g.gain.setValueAtTime(0.35, ac.currentTime+t);
+    g.gain.exponentialRampToValueAtTime(0.001, ac.currentTime+t+0.18);
+    osc.connect(g); g.connect(master);
+    osc.start(ac.currentTime+t); osc.stop(ac.currentTime+t+0.22);
+  });
+}
+
+// ========== BGM (賑やかなお祭り風ループ) ==========
+let bgmTimeoutId = null;
+
+const BGM_TEMPO = 0.18; // 1拍の長さ(秒)
+// メロディ: ド・ミ・ソ・ド（明るいジングル風）
+const BGM_MELODY = [
+  // [周波数, 拍数, 音量]
+  [523,1,0.22],[659,1,0.22],[784,1,0.22],[1047,2,0.28],
+  [784,1,0.18],[659,1,0.18],[784,2,0.22],
+  [523,1,0.22],[659,1,0.22],[523,1,0.22],[440,2,0.25],
+  [392,1,0.18],[440,1,0.18],[523,2,0.22],
+  [659,1,0.22],[784,1,0.22],[880,1,0.22],[1047,2,0.28],
+  [880,1,0.18],[784,1,0.18],[659,2,0.22],
+  [523,1,0.22],[659,1,0.22],[784,1,0.22],[523,4,0.28],
+];
+
+// ベースライン
+const BGM_BASS = [
+  [131,2,0.18],[165,2,0.18],[196,2,0.18],[131,2,0.18],
+  [131,2,0.18],[165,2,0.18],[196,4,0.18],
+  [131,2,0.18],[165,2,0.18],[196,2,0.18],[131,2,0.18],
+  [131,2,0.18],[165,2,0.18],[196,4,0.18],
+];
+
+// パーカッション（クリック音）
+const BGM_PERC = [1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0]; // 1=キック
+
+function scheduleBGMLoop(){
+  if(!bgmRunning||!audioEnabled) return;
+  const ac=getAudioCtx();
+  const master=makeMaster(ac,0.28);
+  const startTime=ac.currentTime;
+  let t=0;
+
+  // メロディ
+  for(const [freq,beats,vol] of BGM_MELODY){
+    const dur=beats*BGM_TEMPO;
+    const osc=ac.createOscillator(), g=ac.createGain();
+    osc.type='triangle'; osc.frequency.value=freq;
+    g.gain.setValueAtTime(0, startTime+t);
+    g.gain.linearRampToValueAtTime(vol, startTime+t+0.01);
+    g.gain.setValueAtTime(vol, startTime+t+dur*0.7);
+    g.gain.linearRampToValueAtTime(0, startTime+t+dur*0.95);
+    osc.connect(g); g.connect(master);
+    osc.start(startTime+t); osc.stop(startTime+t+dur);
+    t+=dur;
+  }
+  const melodyTotal=t;
+
+  // ベース
+  t=0;
+  for(const [freq,beats,vol] of BGM_BASS){
+    const dur=beats*BGM_TEMPO;
+    const osc=ac.createOscillator(), g=ac.createGain();
+    osc.type='sine'; osc.frequency.value=freq;
+    g.gain.setValueAtTime(0, startTime+t);
+    g.gain.linearRampToValueAtTime(vol, startTime+t+0.02);
+    g.gain.exponentialRampToValueAtTime(0.001, startTime+t+dur*0.8);
+    osc.connect(g); g.connect(master);
+    osc.start(startTime+t); osc.stop(startTime+t+dur);
+    t+=dur;
+  }
+
+  // パーカッション（ノイズバースト）
+  for(let i=0;i<BGM_PERC.length;i++){
+    if(!BGM_PERC[i]) continue;
+    const pt=i*BGM_TEMPO;
+    // スネア風
+    const buf=ac.createBuffer(1,ac.sampleRate*0.05,ac.sampleRate);
+    const data=buf.getChannelData(0);
+    for(let j=0;j<data.length;j++) data[j]=(Math.random()*2-1)*(1-j/data.length);
+    const src=ac.createBufferSource(), g=ac.createGain();
+    src.buffer=buf;
+    g.gain.setValueAtTime(0.12, startTime+pt);
+    g.gain.exponentialRampToValueAtTime(0.001, startTime+pt+0.05);
+    src.connect(g); g.connect(master);
+    src.start(startTime+pt);
+    // キック風
+    const kick=ac.createOscillator(), kg=ac.createGain();
+    kick.type='sine'; kick.frequency.setValueAtTime(120, startTime+pt);
+    kick.frequency.exponentialRampToValueAtTime(40, startTime+pt+0.08);
+    kg.gain.setValueAtTime(0.3, startTime+pt);
+    kg.gain.exponentialRampToValueAtTime(0.001, startTime+pt+0.1);
+    kick.connect(kg); kg.connect(master);
+    kick.start(startTime+pt); kick.stop(startTime+pt+0.12);
+  }
+
+  // ループ再スケジュール
+  const loopDuration = melodyTotal * 1000;
+  bgmTimeoutId = setTimeout(scheduleBGMLoop, loopDuration - 100);
+}
+
+function startBGM(){
+  if(bgmRunning) return;
+  bgmRunning=true;
+  scheduleBGMLoop();
+}
+
+function stopBGM(){
+  bgmRunning=false;
+  if(bgmTimeoutId) clearTimeout(bgmTimeoutId);
+}
+
+// ミュートボタン
+document.getElementById('audio-btn').addEventListener('click', ()=>{
+  audioEnabled=!audioEnabled;
+  document.getElementById('audio-btn').textContent=audioEnabled?'🔊':'🔇';
+  if(audioEnabled && gameRunning) startBGM();
+  if(!audioEnabled) stopBGM();
+});
+
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+let W, H;
+function resize(){ W=canvas.width=window.innerWidth; H=canvas.height=window.innerHeight; }
+resize(); window.addEventListener('resize', resize);
+
+let bills=[], particles=[];
+let score=0, timeLeft=60, gameRunning=false;
+let combo=0, comboTimer=0, level=1;
+let mouseX=0, mouseY=0, basketX=0, basketY=0, lastTime=0;
+
+const BASKET_W=130, BASKET_H=65, BILL_W=116, BILL_H=58;
+
+const cursorEl=document.getElementById('cursor');
+document.addEventListener('mousemove', e=>{
+  mouseX=e.clientX; mouseY=e.clientY;
+  cursorEl.style.left=e.clientX+'px'; cursorEl.style.top=e.clientY+'px';
+});
+document.addEventListener('touchmove', e=>{
+  e.preventDefault();
+  mouseX=e.touches[0].clientX; mouseY=e.touches[0].clientY;
+  cursorEl.style.left=mouseX+'px'; cursorEl.style.top=mouseY+'px';
+},{passive:false});
+
+// ========== お札描画 ==========
+function rr(c,x,y,w,h,r){
+  c.beginPath();
+  c.moveTo(x+r,y); c.lineTo(x+w-r,y); c.quadraticCurveTo(x+w,y,x+w,y+r);
+  c.lineTo(x+w,y+h-r); c.quadraticCurveTo(x+w,y+h,x+w-r,y+h);
+  c.lineTo(x+r,y+h); c.quadraticCurveTo(x,y+h,x,y+h-r);
+  c.lineTo(x,y+r); c.quadraticCurveTo(x,y,x+r,y); c.closePath();
+}
+
+function drawFace(c, fx, fy, bg, female){
+  // 顔の円背景
+  c.fillStyle=bg; c.beginPath(); c.arc(fx,fy,18,0,Math.PI*2); c.fill();
+  c.strokeStyle='rgba(0,0,0,0.3)'; c.lineWidth=1; c.stroke();
+  // 肌
+  c.fillStyle='#f5e8d2'; c.beginPath(); c.ellipse(fx,fy,11,14,0,0,Math.PI*2); c.fill();
+  c.strokeStyle='rgba(100,70,30,0.5)'; c.lineWidth=0.8; c.stroke();
+  // 耳
+  c.fillStyle='#f5e8d2';
+  c.beginPath(); c.ellipse(fx-12,fy,2.5,4,0,0,Math.PI*2); c.fill();
+  c.beginPath(); c.ellipse(fx+12,fy,2.5,4,0,0,Math.PI*2); c.fill();
+  // 髪
+  c.fillStyle = female ? '#0f0008' : '#120800';
+  c.beginPath(); c.ellipse(fx,fy-12,11,5,0,Math.PI,Math.PI*2); c.fill();
+  if(female){
+    c.beginPath();
+    c.moveTo(fx-10,fy-8); c.bezierCurveTo(fx-16,fy-4,fx-17,fy+6,fx-13,fy+12);
+    c.lineWidth=4; c.strokeStyle='#0f0008'; c.stroke();
+  }
+  // 目
+  c.fillStyle='#1a0a00';
+  c.beginPath(); c.ellipse(fx-4,fy-3,1.8,1.4,0,0,Math.PI*2); c.fill();
+  c.beginPath(); c.ellipse(fx+4,fy-3,1.8,1.4,0,0,Math.PI*2); c.fill();
+  if(female){
+    // まつ毛
+    c.strokeStyle='#1a0a00'; c.lineWidth=0.8;
+    for(let i=-2;i<=2;i++){
+      c.beginPath(); c.moveTo(fx-4+i*0.9,fy-4.5); c.lineTo(fx-4+i*0.9-0.5,fy-6.5); c.stroke();
+      c.beginPath(); c.moveTo(fx+4+i*0.9,fy-4.5); c.lineTo(fx+4+i*0.9+0.5,fy-6.5); c.stroke();
+    }
+  } else {
+    // 眉
+    c.strokeStyle='#1a0a00'; c.lineWidth=1.2;
+    c.beginPath(); c.moveTo(fx-6.5,fy-6); c.lineTo(fx-2,fy-5); c.stroke();
+    c.beginPath(); c.moveTo(fx+2,fy-5); c.lineTo(fx+6.5,fy-6); c.stroke();
+  }
+  // 鼻
+  c.strokeStyle='rgba(100,70,30,0.6)'; c.lineWidth=0.8;
+  c.beginPath(); c.arc(fx,fy+1.5,1.5,0,Math.PI); c.stroke();
+  // 口
+  c.beginPath(); c.moveTo(fx-4,fy+6); c.quadraticCurveTo(fx,fy+8,fx+4,fy+6); c.stroke();
+}
+
+// 一万円（緑系）
+function draw10000(c,w,h,a){
+  c.globalAlpha=a;
+  const g=c.createLinearGradient(0,-h/2,0,h/2);
+  g.addColorStop(0,'#cce4c4'); g.addColorStop(0.4,'#b8d6ae'); g.addColorStop(1,'#a4c89a');
+  c.fillStyle=g; rr(c,-w/2,-h/2,w,h,5); c.fill();
+  // 外枠
+  c.strokeStyle='#2a5a2a'; c.lineWidth=2.5; rr(c,-w/2,-h/2,w,h,5); c.stroke();
+  c.strokeStyle='#3d7a3d'; c.lineWidth=1; rr(c,-w/2+4,-h/2+4,w-8,h-8,3); c.stroke();
+  // 微細なギロシェ模様（波線）
+  c.strokeStyle='rgba(42,90,42,0.15)'; c.lineWidth=0.5;
+  for(let y=-h/2+8;y<h/2-4;y+=6){
+    c.beginPath(); c.moveTo(-w/2+18,y);
+    for(let x=-w/2+18;x<w/2-18;x+=4){
+      c.lineTo(x+2,y+2); c.lineTo(x+4,y);
+    }
+    c.stroke();
+  }
+  // 日本銀行券
+  c.fillStyle='#1a3a1a'; c.font=`bold 6px 'Noto Serif JP',serif`; c.textAlign='center'; c.textBaseline='middle';
+  c.fillText('日本銀行券', w/4, -h/2+9);
+  // 額面（漢字）縦
+  c.font=`bold 9px 'Noto Serif JP',serif`;
+  c.fillText('壱', -w/2+11,-h/2+13); c.fillText('万',-w/2+11,-h/2+24); c.fillText('円',-w/2+11,-h/2+35);
+  c.fillText('壱', w/2-11, h/2-35); c.fillText('万',w/2-11,h/2-24); c.fillText('円',w/2-11,h/2-13);
+  // 数字
+  c.fillStyle='#1a4a1a'; c.font=`bold 11px 'Courier New',monospace`; c.textAlign='left';
+  c.fillText('10000',-w/2+20,h/2-10);
+  c.textAlign='right'; c.fillText('10000',w/2-20,-h/2+20);
+  // 大きな「一万円」
+  c.fillStyle='#0d2a0d'; c.font=`900 22px 'Noto Serif JP',serif`; c.textAlign='center';
+  c.fillText('一万円', w/4+4, h/2-14);
+  // 顔
+  const fx=-w/2+26, fy=0;
+  drawFace(c,fx,fy,'#c8dfc0',false);
+  c.fillStyle='#1a3a1a'; c.font=`6px 'Noto Serif JP',serif`; c.textAlign='center';
+  c.fillText('福沢諭吉',fx,fy+22);
+  // 鳳凰
+  const ox=w/2-24,oy=-4;
+  c.strokeStyle='rgba(42,90,42,0.55)'; c.lineWidth=1;
+  c.beginPath();
+  c.moveTo(ox,oy-13); c.bezierCurveTo(ox-10,oy-10,ox-14,oy-3,ox-5,oy+2);
+  c.bezierCurveTo(ox-13,oy+5,ox-8,oy+13,ox,oy+9);
+  c.bezierCurveTo(ox+8,oy+13,ox+13,oy+5,ox+5,oy+2);
+  c.bezierCurveTo(ox+14,oy-3,ox+10,oy-10,ox,oy-13);
+  c.fillStyle='rgba(42,90,42,0.12)'; c.fill(); c.stroke();
+  // ホログラム
+  const hg=c.createLinearGradient(w/2-16,-h/2,w/2-7,h/2);
+  hg.addColorStop(0,'rgba(255,255,200,0)'); hg.addColorStop(0.3,'rgba(255,220,100,0.3)');
+  hg.addColorStop(0.5,'rgba(200,255,255,0.35)'); hg.addColorStop(0.7,'rgba(255,200,255,0.3)');
+  hg.addColorStop(1,'rgba(255,255,200,0)');
+  c.fillStyle=hg; c.fillRect(w/2-16,-h/2+5,9,h-10);
+  // 通し番号
+  c.fillStyle='#2a6a2a'; c.font=`bold 5px monospace`; c.textAlign='left';
+  c.fillText('AB 123456 C',-w/2+22,-h/2+20);
+}
+
+// 五千円（青紫）
+function draw5000(c,w,h,a){
+  c.globalAlpha=a;
+  const g=c.createLinearGradient(0,-h/2,0,h/2);
+  g.addColorStop(0,'#d0c8f0'); g.addColorStop(0.5,'#beb6e4'); g.addColorStop(1,'#aca4d8');
+  c.fillStyle=g; rr(c,-w/2,-h/2,w,h,5); c.fill();
+  c.strokeStyle='#2a2870'; c.lineWidth=2.5; rr(c,-w/2,-h/2,w,h,5); c.stroke();
+  c.strokeStyle='#4040a0'; c.lineWidth=1; rr(c,-w/2+4,-h/2+4,w-8,h-8,3); c.stroke();
+  c.strokeStyle='rgba(40,40,120,0.12)'; c.lineWidth=0.5;
+  for(let y=-h/2+8;y<h/2-4;y+=6){
+    c.beginPath(); c.moveTo(-w/2+18,y);
+    for(let x=-w/2+18;x<w/2-18;x+=4){ c.lineTo(x+2,y+2); c.lineTo(x+4,y); }
+    c.stroke();
+  }
+  c.fillStyle='#1a1860'; c.font=`bold 6px 'Noto Serif JP',serif`; c.textAlign='center'; c.textBaseline='middle';
+  c.fillText('日本銀行券',w/4,-h/2+9);
+  c.font=`bold 9px 'Noto Serif JP',serif`;
+  c.fillText('五',-w/2+11,-h/2+13); c.fillText('千',-w/2+11,-h/2+24); c.fillText('円',-w/2+11,-h/2+35);
+  c.fillText('五',w/2-11,h/2-35); c.fillText('千',w/2-11,h/2-24); c.fillText('円',w/2-11,h/2-13);
+  c.fillStyle='#1a1860'; c.font=`bold 11px 'Courier New',monospace`; c.textAlign='left';
+  c.fillText('5000',-w/2+20,h/2-10);
+  c.textAlign='right'; c.fillText('5000',w/2-20,-h/2+20);
+  c.fillStyle='#0d0d40'; c.font=`900 22px 'Noto Serif JP',serif`; c.textAlign='center';
+  c.fillText('五千円',w/4+4,h/2-14);
+  const fx=-w/2+26, fy=0;
+  drawFace(c,fx,fy,'#c8c0ec',true);
+  c.fillStyle='#1a1860'; c.font=`6px 'Noto Serif JP',serif`; c.textAlign='center';
+  c.fillText('樋口一葉',fx,fy+22);
+  // 藤の花
+  const ox=w/2-24,oy=0;
+  c.strokeStyle='rgba(40,40,130,0.5)'; c.lineWidth=1;
+  for(let i=0;i<6;i++){
+    const ang=(i/6)*Math.PI*2;
+    c.beginPath(); c.ellipse(ox+Math.cos(ang)*7,oy+Math.sin(ang)*10,4,6,ang,0,Math.PI*2);
+    c.fillStyle='rgba(40,40,130,0.15)'; c.fill(); c.stroke();
+  }
+  const hg=c.createLinearGradient(w/2-16,-h/2,w/2-7,h/2);
+  hg.addColorStop(0,'rgba(200,200,255,0)'); hg.addColorStop(0.5,'rgba(180,180,255,0.35)'); hg.addColorStop(1,'rgba(200,200,255,0)');
+  c.fillStyle=hg; c.fillRect(w/2-16,-h/2+5,9,h-10);
+  c.fillStyle='#2a2880'; c.font=`bold 5px monospace`; c.textAlign='left';
+  c.fillText('CD 456789 E',-w/2+22,-h/2+20);
+}
+
+// 千円（水色）
+function draw1000(c,w,h,a){
+  c.globalAlpha=a;
+  const g=c.createLinearGradient(0,-h/2,0,h/2);
+  g.addColorStop(0,'#b8d8f0'); g.addColorStop(0.5,'#a4c8e8'); g.addColorStop(1,'#90b8e0');
+  c.fillStyle=g; rr(c,-w/2,-h/2,w,h,5); c.fill();
+  c.strokeStyle='#164060'; c.lineWidth=2.5; rr(c,-w/2,-h/2,w,h,5); c.stroke();
+  c.strokeStyle='#2a6090'; c.lineWidth=1; rr(c,-w/2+4,-h/2+4,w-8,h-8,3); c.stroke();
+  c.strokeStyle='rgba(20,60,100,0.12)'; c.lineWidth=0.5;
+  for(let y=-h/2+8;y<h/2-4;y+=6){
+    c.beginPath(); c.moveTo(-w/2+18,y);
+    for(let x=-w/2+18;x<w/2-18;x+=4){ c.lineTo(x+2,y+2); c.lineTo(x+4,y); }
+    c.stroke();
+  }
+  c.fillStyle='#0a2a40'; c.font=`bold 6px 'Noto Serif JP',serif`; c.textAlign='center'; c.textBaseline='middle';
+  c.fillText('日本銀行券',w/4,-h/2+9);
+  c.font=`bold 10px 'Noto Serif JP',serif`;
+  c.fillText('千',-w/2+11,-h/2+15); c.fillText('円',-w/2+11,-h/2+27);
+  c.fillText('千',w/2-11,h/2-27); c.fillText('円',w/2-11,h/2-15);
+  c.fillStyle='#0a2a40'; c.font=`bold 11px 'Courier New',monospace`; c.textAlign='left';
+  c.fillText('1000',-w/2+20,h/2-10);
+  c.textAlign='right'; c.fillText('1000',w/2-20,-h/2+20);
+  c.fillStyle='#081a28'; c.font=`900 22px 'Noto Serif JP',serif`; c.textAlign='center';
+  c.fillText('千円',w/4+4,h/2-14);
+  const fx=-w/2+26, fy=0;
+  drawFace(c,fx,fy,'#b8d4ec',false);
+  c.fillStyle='#0a2a40'; c.font=`6px 'Noto Serif JP',serif`; c.textAlign='center';
+  c.fillText('野口英世',fx,fy+22);
+  // 富士山
+  const ox=w/2-24,oy=4;
+  c.strokeStyle='rgba(20,60,130,0.6)'; c.lineWidth=1.2;
+  c.beginPath(); c.moveTo(ox-16,oy+10); c.lineTo(ox-8,oy-8); c.lineTo(ox,oy-15); c.lineTo(ox+8,oy-8); c.lineTo(ox+16,oy+10); c.closePath();
+  c.fillStyle='rgba(20,60,130,0.18)'; c.fill(); c.stroke();
+  c.fillStyle='rgba(255,255,255,0.7)';
+  c.beginPath(); c.moveTo(ox-4,oy-10); c.lineTo(ox,oy-15); c.lineTo(ox+4,oy-10); c.closePath(); c.fill();
+  // 波
+  c.strokeStyle='rgba(20,60,130,0.4)'; c.lineWidth=1;
+  for(let i=0;i<3;i++){
+    c.beginPath(); c.moveTo(ox-14,oy+10+i*4);
+    for(let x=ox-14;x<ox+14;x+=6){ c.quadraticCurveTo(x+3,oy+8+i*4,x+6,oy+10+i*4); }
+    c.stroke();
+  }
+  const hg=c.createLinearGradient(w/2-16,-h/2,w/2-7,h/2);
+  hg.addColorStop(0,'rgba(150,220,255,0)'); hg.addColorStop(0.5,'rgba(150,200,255,0.35)'); hg.addColorStop(1,'rgba(150,220,255,0)');
+  c.fillStyle=hg; c.fillRect(w/2-16,-h/2+5,9,h-10);
+  c.fillStyle='#1a4060'; c.font=`bold 5px monospace`; c.textAlign='left';
+  c.fillText('EF 789012 G',-w/2+22,-h/2+20);
+}
+
+// 五万円（超レア・金）
+function draw50000(c,w,h,a){
+  c.globalAlpha=a;
+  const g=c.createLinearGradient(-w/2,-h/2,w/2,h/2);
+  g.addColorStop(0,'#fff0a0'); g.addColorStop(0.25,'#ffd840'); g.addColorStop(0.5,'#fff060'); g.addColorStop(0.75,'#ffd840'); g.addColorStop(1,'#e8c020');
+  c.fillStyle=g; rr(c,-w/2,-h/2,w,h,5); c.fill();
+  c.strokeStyle='#806010'; c.lineWidth=2.5; rr(c,-w/2,-h/2,w,h,5); c.stroke();
+  c.strokeStyle='#b08020'; c.lineWidth=1.2; rr(c,-w/2+4,-h/2+4,w-8,h-8,3); c.stroke();
+  c.strokeStyle='rgba(180,140,0,0.15)'; c.lineWidth=0.5;
+  for(let y=-h/2+8;y<h/2-4;y+=5){
+    c.beginPath(); c.moveTo(-w/2+18,y);
+    for(let x=-w/2+18;x<w/2-18;x+=4){ c.lineTo(x+2,y+2); c.lineTo(x+4,y); }
+    c.stroke();
+  }
+  c.fillStyle='#503000'; c.font=`bold 6px 'Noto Serif JP',serif`; c.textAlign='center'; c.textBaseline='middle';
+  c.fillText('日本銀行券',w/4,-h/2+9);
+  c.font=`bold 9px 'Noto Serif JP',serif`;
+  c.fillText('五',-w/2+11,-h/2+13); c.fillText('万',-w/2+11,-h/2+24); c.fillText('円',-w/2+11,-h/2+35);
+  c.fillText('五',w/2-11,h/2-35); c.fillText('万',w/2-11,h/2-24); c.fillText('円',w/2-11,h/2-13);
+  c.fillStyle='#503000'; c.font=`bold 11px 'Courier New',monospace`; c.textAlign='left';
+  c.fillText('50000',-w/2+20,h/2-10);
+  c.textAlign='right'; c.fillText('50000',w/2-20,-h/2+20);
+  c.fillStyle='#301800'; c.font=`900 20px 'Noto Serif JP',serif`; c.textAlign='center';
+  c.fillText('五万円',w/4+4,h/2-15);
+  // SPECIAL
+  c.fillStyle='#cc2200'; c.font=`bold 8px 'Noto Serif JP',serif`;
+  c.fillText('★ SPECIAL ★',w/4+4,h/2-5);
+  // 太陽
+  const ox=-w/2+27,oy=0;
+  c.strokeStyle='#806010'; c.lineWidth=1.5;
+  c.beginPath(); c.arc(ox,oy,15,0,Math.PI*2); c.fillStyle='rgba(255,200,0,0.25)'; c.fill(); c.stroke();
+  for(let i=0;i<16;i++){
+    const ang=(i/16)*Math.PI*2;
+    c.beginPath(); c.moveTo(ox+Math.cos(ang)*15,oy+Math.sin(ang)*15);
+    c.lineTo(ox+Math.cos(ang)*21,oy+Math.sin(ang)*21); c.stroke();
+  }
+  c.fillStyle='#ffd040'; c.beginPath(); c.arc(ox,oy,8,0,Math.PI*2); c.fill();
+  c.strokeStyle='#a07010'; c.stroke();
+  c.fillStyle='#503000'; c.font=`6px 'Noto Serif JP',serif`; c.textAlign='center';
+  c.fillText('超レア！',ox,oy+24);
+  // キラキラ
+  const hg=c.createLinearGradient(w/2-16,-h/2,w/2-7,h/2);
+  hg.addColorStop(0,'rgba(255,220,0,0)'); hg.addColorStop(0.2,'rgba(255,255,120,0.5)');
+  hg.addColorStop(0.5,'rgba(255,180,0,0.4)'); hg.addColorStop(0.8,'rgba(255,255,160,0.5)'); hg.addColorStop(1,'rgba(255,220,0,0)');
+  c.fillStyle=hg; c.fillRect(w/2-16,-h/2+5,9,h-10);
+  c.fillStyle='#604000'; c.font=`bold 5px monospace`; c.textAlign='left';
+  c.fillText('ZZ 000001 Z',-w/2+22,-h/2+20);
+}
+
+// ========== Bill クラス ==========
+class Bill{
+  constructor(){
+    this.x=Math.random()*(W-BILL_W)+BILL_W/2;
+    this.y=-BILL_H;
+    this.vx=(Math.random()-0.5)*2.5;
+    this.vy=1.5+Math.random()*2+level*0.3;
+    this.rotation=(Math.random()-0.5)*0.4;
+    this.rotSpeed=(Math.random()-0.5)*0.035;
+    this.wobble=Math.random()*Math.PI*2;
+    this.wobbleSpeed=0.025+Math.random()*0.02;
+    this.alpha=1; this.caught=false; this.catchAnim=0;
+    const r=Math.random();
+    if(r<0.04){this.value=50000;this.tint='#ffd040';this.type='gold';}
+    else if(r<0.18){this.value=5000;this.tint='#9988cc';this.type='purple';}
+    else if(r<0.35){this.value=1000;this.tint='#6699cc';this.type='blue';}
+    else{this.value=10000;this.tint='#88bb88';this.type='green';}
+  }
+  update(dt){
+    if(this.caught){this.catchAnim+=dt*4;this.alpha=1-this.catchAnim;this.y-=80*dt;return;}
+    this.wobble+=this.wobbleSpeed;
+    this.x+=this.vx+Math.sin(this.wobble)*1.0; this.y+=this.vy; this.rotation+=this.rotSpeed;
+    if(this.x<BILL_W/2||this.x>W-BILL_W/2) this.vx*=-1;
+  }
+  draw(){
+    ctx.save();
+    ctx.translate(this.x,this.y); ctx.rotate(this.rotation);
+    ctx.shadowColor='rgba(0,0,0,0.55)'; ctx.shadowBlur=16; ctx.shadowOffsetY=9;
+    if(this.type==='gold') draw50000(ctx,BILL_W,BILL_H,this.alpha);
+    else if(this.type==='purple') draw5000(ctx,BILL_W,BILL_H,this.alpha);
+    else if(this.type==='blue') draw1000(ctx,BILL_W,BILL_H,this.alpha);
+    else draw10000(ctx,BILL_W,BILL_H,this.alpha);
+    ctx.restore();
+  }
+}
+
+class Particle{
+  constructor(x,y,color){
+    this.x=x;this.y=y;this.color=color;
+    this.vx=(Math.random()-0.5)*7; this.vy=-Math.random()*6-2;
+    this.life=1; this.size=Math.random()*6+3; this.gravity=0.22;
+  }
+  update(dt){this.vy+=this.gravity;this.x+=this.vx;this.y+=this.vy;this.life-=dt*2.5;}
+  draw(){
+    ctx.save(); ctx.globalAlpha=Math.max(0,this.life);
+    ctx.fillStyle=this.color; ctx.shadowColor=this.color; ctx.shadowBlur=8;
+    ctx.fillRect(this.x-this.size/2,this.y-this.size/2,this.size,this.size);
+    ctx.restore();
+  }
+}
+
+function drawBasket(x,y){
+  ctx.save(); ctx.translate(x,y);
+  ctx.shadowColor='rgba(232,200,74,0.7)'; ctx.shadowBlur=24;
+  ctx.strokeStyle='#e8c84a'; ctx.lineWidth=3;
+  ctx.fillStyle='rgba(232,200,74,0.12)';
+  ctx.beginPath(); ctx.ellipse(0,-BASKET_H/2+8,BASKET_W/2,13,0,0,Math.PI*2); ctx.fill(); ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(-BASKET_W/2,-BASKET_H/2+8); ctx.lineTo(-BASKET_W/2+12,BASKET_H/2);
+  ctx.quadraticCurveTo(0,BASKET_H/2+12,BASKET_W/2-12,BASKET_H/2); ctx.lineTo(BASKET_W/2,-BASKET_H/2+8); ctx.stroke();
+  ctx.lineWidth=1.5; ctx.strokeStyle='rgba(232,200,74,0.5)';
+  for(let i=-2;i<=2;i++){
+    const px=i*(BASKET_W/4)*0.6;
+    ctx.beginPath(); ctx.moveTo(px,-BASKET_H/2+20); ctx.lineTo(px+px*0.3,BASKET_H/2); ctx.stroke();
+  }
+  for(let i=0;i<3;i++){
+    const ty=-BASKET_H/2+22+i*12;
+    ctx.beginPath(); ctx.moveTo(-BASKET_W/2+8+i*4,ty); ctx.lineTo(BASKET_W/2-8-i*4,ty); ctx.stroke();
+  }
+  ctx.restore();
+}
+
+let spawnTimer=0;
+function getSpawnInterval(){return Math.max(0.35,1.5-level*0.1);}
+let timerInterval;
+
+function startGame(){
+  document.getElementById('startScreen').style.display='none';
+  document.getElementById('endScreen').style.display='none';
+  document.getElementById('hud').style.display='flex';
+  document.getElementById('instructions').style.display='block';
+  bills=[];particles=[];score=0;timeLeft=60;combo=0;level=1;spawnTimer=0;gameRunning=true;
+  stopBGM();
+  basketX=W/2;basketY=H*0.8;
+  updateHUD();
+  clearInterval(timerInterval);
+  timerInterval=setInterval(()=>{
+    if(!gameRunning) return;
+    timeLeft--;
+    const t=document.getElementById('timer');
+    t.textContent=timeLeft; t.classList.toggle('urgent',timeLeft<=10);
+    updateLevel();
+    if(timeLeft<=0) endGame();
+  },1000);
+  lastTime=performance.now();
+  playGameStart();
+  setTimeout(startBGM, 600);
+  requestAnimationFrame(loop);
+}
+
+function updateLevel(){
+  const nl=Math.min(10,Math.floor((60-timeLeft)/10)+1);
+  if(nl>level){level=nl;document.getElementById('level-disp').textContent=level;showLevelUp();}
+}
+
+function showLevelUp(){
+  const el=document.getElementById('level-up');
+  el.textContent=`LEVEL ${level}!`; el.style.animation='none'; void el.offsetHeight;
+  el.style.animation='levelUpAnim 1.5s ease-out forwards';
+  playLevelUp();
+}
+
+function endGame(){
+  gameRunning=false; clearInterval(timerInterval);
+  stopBGM();
+  playGameOver();
+  document.getElementById('hud').style.display='none';
+  document.getElementById('instructions').style.display='none';
+  document.getElementById('final-score').textContent=score.toLocaleString();
+  let rank;
+  if(score>=1000000) rank='🏆 大富豪！！！';
+  else if(score>=500000) rank='👑 億万長者！！';
+  else if(score>=300000) rank='💰 大金持ち！';
+  else if(score>=200000) rank='🤑 お金持ち';
+  else if(score>=100000) rank='😊 まずまず';
+  else if(score>=50000) rank='😅 もう少し';
+  else rank='😢 練習あるのみ…';
+  document.getElementById('rank-text').textContent=rank;
+  document.getElementById('endScreen').style.display='flex';
+}
+
+function updateHUD(){
+  document.getElementById('score').textContent=score.toLocaleString();
+  document.getElementById('timer').textContent=timeLeft;
+  document.getElementById('level-disp').textContent=level;
+}
+
+function showFloatText(x,y,text,color,size){
+  const el=document.createElement('div');
+  el.className='float-text'; el.textContent=text;
+  el.style.left=x+'px'; el.style.top=y+'px';
+  el.style.fontSize=(size||20)+'px'; el.style.color=color||'#e8c84a';
+  el.style.textShadow=`0 0 12px ${color||'#e8c84a'}`;
+  document.getElementById('floatText-container').appendChild(el);
+  setTimeout(()=>el.remove(),1100);
+}
+
+function showCombo(c){
+  const el=document.getElementById('combo-display');
+  if(c>=3){
+    el.textContent=`COMBO ×${c}！`; el.style.opacity='1';
+    el.style.color=c>=10?'#ff4444':c>=5?'#ff9900':'#ffcc00';
+    clearTimeout(el._timer); el._timer=setTimeout(()=>el.style.opacity='0',1500);
+  } else el.style.opacity='0';
+}
+
+function loop(timestamp){
+  if(!gameRunning) return;
+  const dt=Math.min((timestamp-lastTime)/1000,0.05); lastTime=timestamp;
+  basketX+=(mouseX-basketX)*0.18; basketY+=(mouseY-basketY)*0.18;
+  spawnTimer-=dt;
+  if(spawnTimer<=0){bills.push(new Bill());spawnTimer=getSpawnInterval();}
+  ctx.clearRect(0,0,W,H);
+  const shimmer=ctx.createRadialGradient(basketX,basketY,0,basketX,basketY,220);
+  shimmer.addColorStop(0,'rgba(232,200,74,0.05)'); shimmer.addColorStop(1,'transparent');
+  ctx.fillStyle=shimmer; ctx.fillRect(0,0,W,H);
+  for(let i=bills.length-1;i>=0;i--){
+    const b=bills[i]; b.update(dt); b.draw();
+    if(!b.caught){
+      const bx=basketX,by=basketY-BASKET_H/2+8;
+      const dx=Math.abs(b.x-bx),dy=Math.abs(b.y-by);
+      if(dx<(BASKET_W/2+BILL_W/4)&&dy<30+Math.abs(b.vy)*4){
+        b.caught=true; combo++; comboTimer=2;
+        const mult=combo>=10?3:combo>=5?2:1;
+        const earned=b.value*mult; score+=earned; updateHUD(); showCombo(combo);
+        // 効果音
+        if(b.type==='gold') playSpecial();
+        else playCatch(b.value);
+        if(combo>=3) playCombo(combo);
+        const label=mult>1?`+${earned.toLocaleString()}円 ×${mult}`:`+${b.value.toLocaleString()}円`;
+        showFloatText(b.x,b.y-30,label,b.tint,combo>=5?26:20);
+        for(let j=0;j<18;j++) particles.push(new Particle(b.x,b.y,b.tint));
+      }
+    }
+    if(b.caught&&b.alpha<=0) bills.splice(i,1);
+    else if(!b.caught&&b.y>H+BILL_H){combo=0;showCombo(0);playMiss();bills.splice(i,1);}
+  }
+  if(comboTimer>0){comboTimer-=dt;if(comboTimer<=0&&combo>0){combo=0;showCombo(0);}}
+  for(let i=particles.length-1;i>=0;i--){
+    particles[i].update(dt); particles[i].draw();
+    if(particles[i].life<=0) particles.splice(i,1);
+  }
+  drawBasket(basketX,basketY-BASKET_H/2);
+  requestAnimationFrame(loop);
+}
+
+basketX=window.innerWidth/2; basketY=window.innerHeight*0.8;
+mouseX=basketX; mouseY=basketY;
+</script>
+</body>
+</html>
